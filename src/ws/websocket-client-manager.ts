@@ -90,6 +90,13 @@ export class WebSocketClientManager<Message = WebSocketData> {
     this.notifyOthersAboutDatabaseUpdate()
   }
 
+  private async removeClient(clientId: string): Promise<void> {
+    this.runtimeClients.delete(clientId)
+    await this.store.deleteMany([clientId])
+    await this.flushDatabaseToMemory()
+    this.notifyOthersAboutDatabaseUpdate()
+  }
+
   /**
    * All active WebSocket client connections.
    */
@@ -166,9 +173,21 @@ export class WebSocketClientManager<Message = WebSocketData> {
 
     // Once closed, this connection cannot be operated on.
     // This must include the extraneous runtimes as well.
-    client.addEventListener('close', () => abortController.abort(), {
-      once: true,
-    })
+    // Remove it from the clients list so closed connections
+    // (and everything their listeners close over) are not
+    // retained for the lifetime of the manager.
+    client.addEventListener(
+      'close',
+      () => {
+        abortController.abort()
+        this.removeClient(client.id).catch((error) => {
+          console.error(error)
+        })
+      },
+      {
+        once: true,
+      },
+    )
   }
 }
 

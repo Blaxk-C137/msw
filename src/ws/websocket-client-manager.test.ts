@@ -151,3 +151,29 @@ test('removes the extraneous message listener when the connection closes', async
 
   expect(connection.send).not.toHaveBeenCalled()
 })
+
+test('removes a client from the list of clients when it closes', async () => {
+  const manager = new WebSocketClientManager(channel)
+  const transport = new TestWebSocketTransport()
+  const connection = new WebSocketClientConnection(socket, transport)
+  const otherConnection = new WebSocketClientConnection(
+    socket,
+    new TestWebSocketTransport(),
+  )
+
+  await manager.addConnection(connection)
+  await manager.addConnection(otherConnection)
+
+  expect(Array.from(manager.clients.values())).toEqual([
+    connection,
+    otherConnection,
+  ])
+
+  transport.dispatchEvent(new Event('close'))
+
+  await vi.waitFor(() => {
+    // The closed client must leave the list of clients,
+    // while the still-open client stays.
+    expect(Array.from(manager.clients.values())).toEqual([otherConnection])
+  })
+})
